@@ -37,8 +37,8 @@ test('prize patterns', () => {
   assert.ok(ticketWins(t, 'full', new Set(rows.flat())));
 });
 
-test('coin split matches 12/12/12/12/12/40 and always adds up', () => {
-  assert.deepEqual(prizeAmounts(250), { early5: 30, corners: 30, top: 30, middle: 30, bottom: 30, full: 100 });
+test('coin split matches 10/10/10/10/10/30/20 and always adds up', () => {
+  assert.deepEqual(prizeAmounts(250), { early5: 25, corners: 25, top: 25, middle: 25, bottom: 25, full: 75, full2: 50 });
   for (let pool = 0; pool < 3000; pool++) {
     assert.equal(Object.values(prizeAmounts(pool)).reduce((a, b) => a + b, 0), pool);
   }
@@ -60,11 +60,11 @@ function coinGame(winners) {
 }
 
 test('coins: claimed, unclaimed and abandoned prizes', () => {
-  const all = { early5: [0], corners: [1], top: [1], middle: [2], bottom: [3], full: [4] };
-  assert.deepEqual(coinGame(all), [-20, 10, -20, -20, 50]);
-  assert.deepEqual(coinGame({ early5: [0], full: [4] }), [-20, -50, -50, -50, 170]);
+  const all = { early5: [0], corners: [1], top: [1], middle: [2], bottom: [3], full: [4], full2: [0] };
+  assert.deepEqual(coinGame(all), [25, 0, -25, -25, 25]);
+  assert.deepEqual(coinGame({ early5: [0], full: [4] }), [-25, -50, -50, -50, 175]);
   assert.deepEqual(coinGame({}), [0, 0, 0, 0, 0]);
-  assert.deepEqual(coinGame({ early5: [0] }), [24, -6, -6, -6, -6]);
+  assert.deepEqual(coinGame({ early5: [0] }), [20, -5, -5, -5, -5]);
 });
 
 async function setup(t, timeScale) {
@@ -96,7 +96,7 @@ const until = async (check, ms = 10_000) => {
   }
 };
 
-test('four players play a full game to Full House', { timeout: 60_000 }, async (t) => {
+test('four players play a full game to 2nd Full House', { timeout: 60_000 }, async (t) => {
   const { client } = await setup(t, 0.004);
   const host = await client();
   const { code } = await host.ask('create', { name: 'Host' });
@@ -123,7 +123,8 @@ test('four players play a full game to Full House', { timeout: 60_000 }, async (
   }
   await until(() => host.state.status === 'ended', 50_000);
   for (const p of host.state.prizes) assert.ok(p.winners.length >= 1, `${p.id} has a winner`);
-  assert.ok(host.state.called.length < 90 || host.state.prizes.at(-1).winners.length);
+  const [first, second] = host.state.prizes.slice(-2).map((p) => p.winners[0].id);
+  assert.notEqual(first, second);
 });
 
 test('bogus claims, early marks, late claims and first tap wins', async (t) => {
@@ -153,6 +154,41 @@ test('bogus claims, early marks, late claims and first tap wins', async (t) => {
   const both = await Promise.all([b, a].map((s) => s.ask('claim', { prize: 'early5' })));
   assert.equal(both.filter((r) => r.won).length, 1);
   assert.equal(room.prizes.early5.winners.length, 1);
+});
+
+test('two Full Houses go to two different players', () => {
+  const room = new Room('TEST', { onChange() {}, onNotice() {} });
+  const [a, b, c] = ['A', 'B', 'C'].map((n) => room.addPlayer(n, n));
+  room.setOptions({ ticketsEach: 2 });
+  room.start();
+  room.stopTimer();
+  room.calledCount = 89;
+  const fill = (p) => (p.marks = new Set(p.tickets.flat(2).filter(Boolean)));
+  [a, b, c].forEach(fill);
+
+  assert.throws(() => room.claim(b, 'full2'), /still open/);
+  assert.ok(room.claim(a, 'full'));
+  assert.ok(!room.fullHousesDone());
+  assert.throws(() => room.claim(a, 'full'), /already won/);
+  assert.throws(() => room.claim(a, 'full2'), /already won/); // not even with a second ticket
+  assert.equal(room.isOpenFor(a, 'full2'), false);
+  assert.equal(room.isOpenFor(b, 'full2'), true);
+  assert.ok(room.claim(b, 'full')); // a moment late for the 1st, so it counts as the 2nd
+  assert.equal(room.prizes.full2.winners[0].name, 'B');
+  assert.throws(() => room.claim(c, 'full'), /A claimed 1st Full House first/);
+  assert.throws(() => room.claim(c, 'full2'), /B claimed 2nd Full House first/);
+  assert.ok(room.fullHousesDone());
+});
+
+test('a solo game ends after 1st Full House', () => {
+  const room = new Room('TEST', { onChange() {}, onNotice() {} });
+  const a = room.addPlayer('A', 'A');
+  room.start();
+  room.stopTimer();
+  a.marks = new Set(a.tickets.flat(2).filter(Boolean));
+  assert.ok(room.claim(a, 'full'));
+  room.tick();
+  assert.equal(room.status, 'ended');
 });
 
 test('refresh keeps your ticket, host passes on, and nobody sees secrets', async (t) => {

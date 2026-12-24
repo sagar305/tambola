@@ -141,7 +141,10 @@ select { min-height: 44px; padding: 6px 10px; border-radius: 8px; border: 2px so
   background: radial-gradient(circle closest-side, var(--rani) 88%, transparent 92%) center / 100% min(100%, 40px) no-repeat var(--paper);
 }
 
-.claims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* 3 prizes, then 2, then the two Full Houses */
+.claims { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.claims .claim { grid-column: span 2; }
+.claims .claim:nth-child(n + 4) { grid-column: span 3; }
 .claim {
   min-height: 62px; padding: 6px 4px; border: 0; border-radius: 10px;
   background: var(--marigold); color: var(--ink);

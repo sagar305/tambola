@@ -2,15 +2,16 @@
 import { randomInt } from 'node:crypto';
 
 export const PRIZES = [
-  { id: 'early5', label: 'Early Five', share: 12 },
-  { id: 'corners', label: 'Four Corners', share: 12 },
-  { id: 'top', label: 'Top Line', share: 12 },
-  { id: 'middle', label: 'Middle Line', share: 12 },
-  { id: 'bottom', label: 'Bottom Line', share: 12 },
-  { id: 'full', label: 'Full House', share: 40 },
+  { id: 'early5', label: 'Early Five', share: 10 },
+  { id: 'corners', label: 'Four Corners', share: 10 },
+  { id: 'top', label: 'Top Line', share: 10 },
+  { id: 'middle', label: 'Middle Line', share: 10 },
+  { id: 'bottom', label: 'Bottom Line', share: 10 },
+  { id: 'full', label: '1st Full House', share: 30 },
+  { id: 'full2', label: '2nd Full House', share: 20 },
 ];
 
-// Whole coins only. Full House takes whatever rounding leaves, so the total always equals the pool.
+// Whole coins only. 1st Full House takes whatever rounding leaves, so the total always equals the pool.
 export function prizeAmounts(pool) {
   const amounts = Object.fromEntries(PRIZES.map((p) => [p.id, Math.floor((pool * p.share) / 100)]));
   const used = Object.values(amounts).reduce((a, b) => a + b, 0);
@@ -85,6 +86,7 @@ export function ticketWins(ticket, prizeId, marks) {
     case 'bottom':
       return all(bottom);
     case 'full':
+    case 'full2':
       return all([...top, ...middle, ...bottom]);
     default:
       return false;
