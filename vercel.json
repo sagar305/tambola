@@ -5,6 +5,6 @@
   "outputDirectory": "dist",
   "regions": ["bom1"],
   "functions": {
-    "api/socket-io.js": { "maxDuration": 300 }
+    "api/socket-io.js": { "maxDuration": 800 }
   }
 }

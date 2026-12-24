@@ -20,7 +20,7 @@ For development, `npm run dev` runs the server on 3001 and Vite on 5173. `npm te
 2. In the project, open Storage, add **Upstash for Redis** (region Mumbai) and connect it to the project. This adds `REDIS_URL` or `KV_URL`; keep the default variable names.
 3. Redeploy so the game picks it up.
 
-Redis is required on Vercel because players can land on different instances. Connections are cut every 5 minutes; the game reconnects by itself.
+Redis is required on Vercel because players can land on different instances. Connections are cut after about 13 minutes (`maxDuration` 800, Pro plan); the game reconnects by itself. On the Hobby plan, set `maxDuration` to 300 in `vercel.json`.
 
 ## Deploy on Render
 
