@@ -5,5 +5,5 @@ export default defineConfig({
   root: 'client',
   plugins: [react()],
   build: { outDir: '../dist', emptyOutDir: true },
-  server: { proxy: { '/lan': 'http://localhost:3001', '/socket.io': { target: 'http://localhost:3001', ws: true } } },
+  server: { proxy: { '/lan': 'http://localhost:3001', '/api': { target: 'http://localhost:3001', ws: true } } },
 });

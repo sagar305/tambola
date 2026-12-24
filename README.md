@@ -14,6 +14,14 @@ Friends on the same Wi-Fi can open the address printed in the terminal, or use t
 
 For development, `npm run dev` runs the server on 3001 and Vite on 5173. `npm test` plays full games with simulated players.
 
+## Deploy on Vercel
+
+1. In Vercel, import this repo. The settings come from `vercel.json`.
+2. In the project, open Storage, add **Upstash for Redis** (region Mumbai) and connect it to the project. This adds `REDIS_URL` or `KV_URL`; keep the default variable names.
+3. Redeploy so the game picks it up.
+
+Redis is required on Vercel because players can land on different instances. Connections are cut every 5 minutes; the game reconnects by itself.
+
 ## Deploy on Render
 
 1. Push this folder to a GitHub repo.
@@ -26,7 +34,7 @@ Uses Netlify Server (`netlify/server/index.mjs`, `netlify.toml`). Push to GitHub
 
 ## Other hosts
 
-Any host that runs a long-lived Node process works. Plain serverless functions do not, because rooms and timers live in memory. Run a single instance: a restart closes all rooms.
+Any host that runs a long-lived Node process works. Plain serverless functions do not, because rooms live in memory. Run a single instance: a restart closes all rooms. Set `REDIS_URL` to keep rooms in Redis instead.
 
 ## Rules
 
@@ -47,7 +55,8 @@ The host can set coins per ticket (0 to 1000, 0 is off). The pool splits 10% eac
 ## Code
 
 - `server/game.js`: tickets, draw and prize patterns
-- `server/room.js`: one room's players, timer and claims
+- `server/room.js`: one room's players, timing and claims
+- `server/store.js`: keeps rooms in memory or Redis
 - `server/app.js`: socket events
 - `client/src/voice.js`: Hindi and English calling
 - `client/src/useHousie.js`: connection and state

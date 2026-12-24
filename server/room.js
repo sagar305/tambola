@@ -10,9 +10,9 @@ const LAST_CLAIMS_MS = 30000; // time to claim after number 90
 export class GameError extends Error {}
 
 export class Room {
-  // onChange(room) sends everyone the new state; onNotice(room, text) shows a toast to all.
-  constructor(code, { onChange, onNotice, timeScale = 1 }) {
-    Object.assign(this, { code, onChange, onNotice, timeScale });
+  constructor(code, { timeScale = 1 } = {}) {
+    this.code = code;
+    this.timeScale = timeScale;
     this.players = new Map(); // id -> player
     this.hostId = null;
     this.status = 'lobby'; // lobby | playing | ended
@@ -24,9 +24,24 @@ export class Room {
     this.draw = [];
     this.calledCount = 0;
     this.prizes = {};
-    this.timer = null;
-    this.nextAt = null;
-    this.emptySince = Date.now();
+    this.nextAt = null; // when the next number is due
+    this.notices = []; // toasts to show everyone; sent once, never stored
+  }
+
+  // Rooms are stored as text so that any server instance can pick one up.
+  serialize() {
+    const { notices, ...rest } = this;
+    return JSON.stringify({
+      ...rest,
+      players: [...this.players.values()].map((p) => ({ ...p, marks: [...p.marks] })),
+    });
+  }
+
+  static parse(text) {
+    const data = JSON.parse(text);
+    const room = Object.assign(new Room(data.code), data);
+    room.players = new Map(data.players.map((p) => [p.id, { ...p, marks: new Set(p.marks) }]));
+    return room;
   }
 
   get called() {
@@ -39,10 +54,9 @@ export class Room {
     if (this.players.size >= MAX_PLAYERS) throw new GameError('This room is full.');
     const taken = [...this.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase());
     if (taken) throw new GameError('Someone in this room already uses that name.');
-    const player = { id: String(randomInt(1e9)), token: randomUUID(), name, sid, tickets: [], marks: new Set(), score: 0, change: 0 };
+    const player = { id: String(randomInt(1e9)), token: randomUUID(), name, sid, seenAt: Date.now(), tickets: [], marks: new Set(), score: 0, change: 0 };
     this.players.set(player.id, player);
     this.hostId ??= player.id;
-    this.emptySince = null;
     return player;
   }
 
@@ -50,26 +64,39 @@ export class Room {
     return [...this.players.values()].find((p) => p.token === token);
   }
 
-  reconnect(player, sid) {
+  connect(player, sid) {
     player.sid = sid;
-    this.emptySince = null;
-  }
-
-  disconnect(player) {
-    player.sid = null;
-    this.noteIfEmpty();
+    player.seenAt = Date.now();
   }
 
   removePlayer(player) {
     this.players.delete(player.id);
     if (this.hostId === player.id) this.passHost();
-    this.noteIfEmpty();
   }
 
-  noteIfEmpty() {
-    if ([...this.players.values()].some((p) => p.sid)) return;
-    this.emptySince = Date.now();
-    if (this.status === 'playing' && !this.paused) this.setPaused(true);
+  // Regular check-in from a server instance for the players connected to it.
+  // Returns true if anything that players can see has changed.
+  checkIn(sids, awayMs) {
+    let changed = false;
+    const now = Date.now();
+    for (const [id, sid] of sids) {
+      const p = this.players.get(id);
+      if (!p || (p.sid && p.sid !== sid)) continue;
+      if (!p.sid) changed = true;
+      this.connect(p, sid);
+    }
+    for (const p of this.players.values()) {
+      if (p.sid && now - p.seenAt > awayMs * 2) {
+        p.sid = null; // its server stopped without saying so
+        changed = true;
+      }
+    }
+    const host = this.players.get(this.hostId);
+    if (host && !host.sid && now - host.seenAt > awayMs && [...this.players.values()].some((p) => p.sid)) {
+      this.passHost();
+      changed = true;
+    }
+    return changed;
   }
 
   passHost() {
@@ -129,13 +156,12 @@ export class Room {
   }
 
   schedule(ms) {
-    clearTimeout(this.timer);
-    const wait = ms * this.timeScale;
-    this.nextAt = Date.now() + wait;
-    this.timer = setTimeout(() => this.tick(), wait);
+    this.nextAt = Date.now() + ms * this.timeScale;
   }
 
-  tick() {
+  // Calls the next number if it is due. Safe to call from several instances: only one call counts.
+  advance() {
+    if (this.status !== 'playing' || !this.nextAt || Date.now() < this.nextAt) return false;
     // After the last Full House the game runs until the next call is due, so other open prizes can still be claimed.
     if (this.fullHousesDone() || this.calledCount === 90) {
       this.end();
@@ -143,7 +169,7 @@ export class Room {
       this.calledCount++;
       this.schedule(this.calledCount === 90 ? LAST_CLAIMS_MS : this.speed * 1000);
     }
-    this.onChange(this);
+    return true;
   }
 
   // Over when both are won, or when nobody but the 1st winner is left to win the 2nd.
@@ -155,22 +181,16 @@ export class Room {
   }
 
   end() {
-    this.stopTimer();
+    this.nextAt = null;
     this.settle();
     this.status = 'ended';
     this.paused = false;
   }
 
-  stopTimer() {
-    clearTimeout(this.timer);
-    this.timer = null;
-    this.nextAt = null;
-  }
-
   setPaused(paused) {
     if (this.status !== 'playing' || paused === this.paused) return;
     this.paused = paused;
-    if (paused) this.stopTimer();
+    if (paused) this.nextAt = null;
     else this.schedule(this.calledCount === 90 ? LAST_CLAIMS_MS : 3000);
   }
 
@@ -210,11 +230,11 @@ export class Room {
       throw new GameError(`${prize.winners[0].name} claimed ${label} first.`);
     }
     if (!player.tickets.some((t) => ticketWins(t, prizeId, player.marks))) {
-      this.onNotice(this, { kind: 'bogus', text: `${player.name} claimed ${label}, but it’s bogus!` });
+      this.notices.push({ kind: 'bogus', text: `${player.name} claimed ${label}, but it’s bogus!` });
       return false;
     }
     prize.winners.push({ id: player.id, name: player.name });
-    this.onNotice(this, { kind: 'win', text: `${player.name} won ${label}!` });
+    this.notices.push({ kind: 'win', text: `${player.name} won ${label}!` });
     return true;
   }
 
