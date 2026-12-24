@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { load, save } from './storage.js';
 
-const socket = io({ autoConnect: false, transports: ['websocket'] });
+// Vercel serves the socket from /api/socket-io; the other hosts accept any path.
+const socket = io({
+  path: '/api/socket-io',
+  addTrailingSlash: false,
+  autoConnect: false,
+  transports: ['websocket'],
+  reconnectionDelay: 300,
+});
 
 function ask(event, data = {}) {
   if (!socket.connected) return Promise.resolve({ error: 'Reconnecting. Try again in a moment.' });
@@ -36,10 +43,13 @@ export function useHousie() {
       const invited = new URLSearchParams(location.search).get('room')?.toUpperCase();
       if (session && (!invited || invited === session.code)) {
         const res = await ask('resume', session);
-        if (res.error) {
+        if (res.closed) {
           save('session', null);
           setState(null);
           toast(res.error);
+        } else if (res.error) {
+          toast(res.error, 'error');
+          if (socket.connected) setTimeout(onConnect, 2000); // the room may still be there
         }
       }
       setResuming(false);
