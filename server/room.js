@@ -116,7 +116,7 @@ export class Room {
       unclaimed += amounts[id];
       amounts[id] = 0;
     }
-    // Unclaimed coins go to Full House, or back to everyone if nobody got it.
+    // Unclaimed coins go to 1st Full House, or back to everyone if nobody got it.
     if (this.prizes.full.winners.length) amounts.full += unclaimed;
     else if (pool) pay(unclaimed, entrants);
     for (const { id } of PRIZES) {
@@ -136,14 +136,22 @@ export class Room {
   }
 
   tick() {
-    // After Full House the game runs until the next call is due, so other open prizes can still be claimed.
-    if (this.prizes.full.winners.length || this.calledCount === 90) {
+    // After the last Full House the game runs until the next call is due, so other open prizes can still be claimed.
+    if (this.fullHousesDone() || this.calledCount === 90) {
       this.end();
     } else {
       this.calledCount++;
       this.schedule(this.calledCount === 90 ? LAST_CLAIMS_MS : this.speed * 1000);
     }
     this.onChange(this);
+  }
+
+  // Over when both are won, or when nobody but the 1st winner is left to win the 2nd.
+  fullHousesDone() {
+    const [first] = this.prizes.full.winners;
+    if (!first) return false;
+    if (this.prizes.full2.winners.length) return true;
+    return ![...this.players.values()].some((p) => p.tickets.length && p.id !== first.id);
   }
 
   end() {
@@ -187,6 +195,14 @@ export class Room {
     if (this.status !== 'playing') throw new GameError('There is no game running.');
     const prize = Object.hasOwn(this.prizes, prizeId) ? this.prizes[prizeId] : null;
     if (!prize) throw new GameError('Unknown prize.');
+    if (prizeId === 'full2' && !this.prizes.full.winners.length) throw new GameError('1st Full House is still open.');
+    if (prizeId.startsWith('full') && this.prizes.full.winners[0]?.id === player.id) {
+      throw new GameError('You already won 1st Full House.');
+    }
+    // Beaten to the 1st by a moment? The same tap counts for the 2nd.
+    if (prizeId === 'full' && prize.winners.length && !this.prizes.full2.winners.length) {
+      return this.claim(player, 'full2');
+    }
     const { label } = PRIZES.find((p) => p.id === prizeId);
     if (prize.winners.some((w) => w.id === player.id)) throw new GameError(`You already won ${label}.`);
     // Claims are handled one at a time in the order they arrive, so the first valid one wins.
@@ -200,6 +216,13 @@ export class Room {
     prize.winners.push({ id: player.id, name: player.name });
     this.onNotice(this, { kind: 'win', text: `${player.name} won ${label}!` });
     return true;
+  }
+
+  isOpenFor(player, prizeId) {
+    if (this.status !== 'playing' || this.prizes[prizeId].winners.length) return false;
+    if (prizeId !== 'full2') return true;
+    const [first] = this.prizes.full.winners;
+    return Boolean(first) && first.id !== player.id;
   }
 
   // --- what a player is allowed to see (never the upcoming draw or other tickets) ---
@@ -223,7 +246,7 @@ export class Room {
         coins: this.pot?.amounts[p.id] ?? 0,
         nextCoins: nextAmounts[p.id],
         winners: this.prizes[p.id]?.winners ?? [],
-        open: this.status === 'playing' && !this.prizes[p.id].winners.length,
+        open: this.isOpenFor(player, p.id),
       })),
       players: [...this.players.values()].map((p) => ({
         id: p.id,

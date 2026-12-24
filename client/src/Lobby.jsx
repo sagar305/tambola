@@ -70,7 +70,7 @@ export default function Lobby({ state, act, leave }) {
           <h2>Results</h2>
           <dl>
             {state.prizes.map((p) => (
-              <div key={p.id} className={p.id === 'full' ? 'grand' : ''}>
+              <div key={p.id} className={p.id.startsWith('full') ? 'grand' : ''}>
                 <dt>{p.label}</dt>
                 <dd>{p.winners.map((w) => (w.id === you.id ? 'You' : w.name)).join(' & ') || 'Nobody'}{p.coins > 0 && ` · ${p.coins}`}</dd>
               </div>

@@ -34,14 +34,14 @@ Any host that runs a long-lived Node process works. Plain serverless functions d
 - Numbers are called on a timer. Players tap them; an uncalled number cannot be marked.
 - A claim counts only if you have tapped every number it needs, on one ticket.
 - The first valid claim to reach the server wins the prize alone, even if two players tap on the same number.
-- The game ends at the next call after Full House.
+- There are two Full Houses, won by two different players. The game ends at the next call after the 2nd.
 
 ## Play coins
 
-The host can set coins per ticket (0 to 1000, 0 is off). The pool splits 12% each to Early Five, Four Corners and the three lines, and 40% to Full House.
+The host can set coins per ticket (0 to 1000, 0 is off). The pool splits 10% each to Early Five, Four Corners and the three lines, 30% to 1st Full House and 20% to 2nd Full House.
 
-- Rounding goes to Full House.
-- Unclaimed prizes go to the Full House winner, or back to everyone if the game ends without one.
+- Rounding goes to 1st Full House.
+- Unclaimed prizes go to the 1st Full House winner, or back to everyone if the game ends without one.
 - Scores add up across games in the same room. Coins have no cash value.
 
 ## Code
